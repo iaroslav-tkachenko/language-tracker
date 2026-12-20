@@ -85,9 +85,6 @@ type BoardWorkspaceProps = {
   selectedBoard: BoardSummary;
   activities: ActivitySummary[];
   entries: StudyEntrySummary[];
-  statisticsEntries: StudyEntrySummary[];
-  earliestEntryDate: string | null;
-  activeDateKeys: string[];
   selectedDate: string;
   year: number;
   todayKey: string;
@@ -419,10 +416,7 @@ export function BoardWorkspace({
   boards,
   selectedBoard,
   activities,
-  entries,
-  statisticsEntries,
-  earliestEntryDate,
-  activeDateKeys,
+  entries: allEntries,
   selectedDate,
   year,
   todayKey,
@@ -552,6 +546,11 @@ export function BoardWorkspace({
     [activities],
   );
   const calendarCells = useMemo(() => getCalendarCells(year), [year]);
+  const entries = useMemo(
+    () => allEntries.filter((entry) => entry.studyDate.startsWith(`${year}-`)),
+    [allEntries, year],
+  );
+  const earliestEntryDate = allEntries[0]?.studyDate ?? null;
   const totalsByDate = useMemo(() => {
     const totals = new Map<string, number>();
     entries.forEach((entry) =>
@@ -569,29 +568,10 @@ export function BoardWorkspace({
     (total, entry) => total + entry.durationMinutes,
     0,
   );
-  const annualTotal = entries.reduce(
-    (total, entry) => total + entry.durationMinutes,
-    0,
-  );
-  const activeDays = new Set(
-    entries
-      .filter((entry) => entry.studyDate <= todayKey)
-      .map((entry) => entry.studyDate),
-  ).size;
   const statistics = useMemo(
-    () => calculateStudyStatistics(statisticsEntries, year, todayKey),
-    [statisticsEntries, year, todayKey],
+    () => calculateStudyStatistics(allEntries, year, todayKey),
+    [allEntries, year, todayKey],
   );
-  const activeDateKeySet = new Set(activeDateKeys);
-  const latestEligibleDate = activeDateKeySet.has(todayKey)
-    ? todayKey
-    : shiftDate(todayKey, -1);
-  let currentStreak = 0;
-  let streakDate = latestEligibleDate;
-  while (activeDateKeySet.has(streakDate)) {
-    currentStreak += 1;
-    streakDate = shiftDate(streakDate, -1);
-  }
   const resolvedDuration = customDuration ? Number(customDuration) : duration;
   const canSave =
     Boolean(activityId) &&
@@ -1431,19 +1411,21 @@ export function BoardWorkspace({
 
           <section className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
             <div className="rounded-2xl border border-slate-200 p-3 text-center">
-              <SummaryValue value={formatDuration(annualTotal)} />
+              <SummaryValue
+                value={formatDuration(statistics.selectedYearTotal)}
+              />
               <span className="text-sm text-slate-500">Total ({year})</span>
             </div>
             <div className="rounded-2xl border border-slate-200 p-3 text-center">
-              <SummaryValue value={activeDays} />
+              <SummaryValue value={statistics.selectedYearActiveDays} />
               <span className="text-sm text-slate-500">Days studied</span>
             </div>
             <div className="rounded-2xl border border-slate-200 p-3 text-center">
               <span className="inline-flex items-baseline justify-center gap-1">
                 <Flame aria-hidden="true" className="size-5 text-orange-500" />
                 <SummaryValue
-                  value={`${currentStreak} ${
-                    currentStreak === 1 ? "day" : "days"
+                  value={`${statistics.currentStreak} ${
+                    statistics.currentStreak === 1 ? "day" : "days"
                   }`}
                 />
               </span>
