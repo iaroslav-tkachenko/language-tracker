@@ -5,6 +5,7 @@ import { CefrHistoryWorkspace } from "@/components/cefr/cefr-history-workspace";
 import { isCefrLevel } from "@/lib/cefr/reference";
 import { sortCefrHistoryNewestFirst } from "@/lib/cefr/history";
 import { isSupabaseConfigured } from "@/lib/env";
+import { readStudyEntries } from "@/lib/supabase/read-study-entries";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -68,12 +69,7 @@ export default async function CefrPage({ searchParams }: CefrPageProps) {
         .order("effective_date", { ascending: false })
         .order("created_at", { ascending: false })
         .order("id", { ascending: false }),
-      supabase
-        .from("study_entries")
-        .select("study_date, duration_minutes")
-        .eq("board_id", selectedBoard.id)
-        .order("study_date")
-        .order("created_at"),
+      readStudyEntries(supabase, selectedBoard.id),
       supabase
         .from("vocabulary_daily_totals")
         .select("study_date, words_learned")

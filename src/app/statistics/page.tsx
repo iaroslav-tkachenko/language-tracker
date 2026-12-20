@@ -4,6 +4,7 @@ import { StatisticsDateBootstrap } from "@/components/statistics/statistics-date
 import { StatisticsWorkspace } from "@/components/statistics/statistics-workspace";
 import { isCefrLevel } from "@/lib/cefr/reference";
 import { isSupabaseConfigured } from "@/lib/env";
+import { readStudyEntries } from "@/lib/supabase/read-study-entries";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -25,27 +26,6 @@ function isDateKey(value: string | undefined): value is string {
     date.getMonth() === month - 1 &&
     date.getDate() === day
   );
-}
-
-async function readStudyEntries(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  boardId: string,
-) {
-  const pageSize = 1000;
-  const entries = [];
-  for (let offset = 0; ; offset += pageSize) {
-    const { data, error } = await supabase
-      .from("study_entries")
-      .select("study_date, duration_minutes, activity_type_id")
-      .eq("board_id", boardId)
-      .order("study_date")
-      .order("created_at")
-      .order("id")
-      .range(offset, offset + pageSize - 1);
-    if (error) return { data: null, error };
-    entries.push(...data);
-    if (data.length < pageSize) return { data: entries, error: null };
-  }
 }
 
 export default async function StatisticsPage({

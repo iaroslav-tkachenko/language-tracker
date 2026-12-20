@@ -8,6 +8,7 @@ import { isCefrLevel } from "@/lib/cefr/reference";
 import { calculateStudyTimeForecast } from "@/lib/cefr/study-time";
 import { calculateVocabularyForecast } from "@/lib/cefr/vocabulary";
 import { isSupabaseConfigured } from "@/lib/env";
+import { readStudyEntries } from "@/lib/supabase/read-study-entries";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -148,73 +149,29 @@ export default async function DashboardPage({
     );
   }
 
-  const [
-    activitiesResult,
-    entriesResult,
-    statisticsEntriesResult,
-    forecastEntriesResult,
-    earliestEntryResult,
-    activeDateResult,
-  ] = await Promise.all([
+  const [activitiesResult, entriesResult] = await Promise.all([
     supabase
       .from("activity_types")
       .select("id, name, system_key, archived_at")
       .order("position")
       .order("created_at"),
-    supabase
-      .from("study_entries")
-      .select("id, study_date, duration_minutes, activity_type_id")
-      .eq("board_id", selectedBoard.id)
-      .gte("study_date", `${year}-01-01`)
-      .lte("study_date", `${year}-12-31`)
-      .order("study_date")
-      .order("created_at"),
-    supabase
-      .from("study_entries")
-      .select("id, study_date, duration_minutes, activity_type_id")
-      .eq("board_id", selectedBoard.id)
-      .order("study_date")
-      .order("created_at"),
-    supabase
-      .from("study_entries")
-      .select("study_date, duration_minutes")
-      .eq("board_id", selectedBoard.id)
-      .lte("study_date", localToday)
-      .order("study_date")
-      .order("created_at"),
-    supabase
-      .from("study_entries")
-      .select("study_date")
-      .eq("board_id", selectedBoard.id)
-      .order("study_date")
-      .limit(1)
-      .maybeSingle(),
-    supabase
-      .from("study_entries")
-      .select("study_date")
-      .eq("board_id", selectedBoard.id)
-      .lte("study_date", localToday)
-      .order("study_date"),
+    readStudyEntries(supabase, selectedBoard.id),
   ]);
 
-  if (
-    activitiesResult.error ||
-    entriesResult.error ||
-    statisticsEntriesResult.error ||
-    forecastEntriesResult.error ||
-    earliestEntryResult.error ||
-    activeDateResult.error
-  ) {
+  if (activitiesResult.error || entriesResult.error) {
     console.error("Supabase board workspace read failed", {
       activities: activitiesResult.error?.message,
       entries: entriesResult.error?.message,
-      statisticsEntries: statisticsEntriesResult.error?.message,
-      forecastEntries: forecastEntriesResult.error?.message,
-      earliestEntry: earliestEntryResult.error?.message,
-      activeDates: activeDateResult.error?.message,
     });
     throw new Error("The language board could not be loaded.");
   }
+
+  const entries = entriesResult.data.map((entry) => ({
+    id: entry.id,
+    studyDate: entry.study_date,
+    durationMinutes: entry.duration_minutes,
+    activityTypeId: entry.activity_type_id,
+  }));
 
   return (
     <BoardWorkspace
@@ -226,22 +183,7 @@ export default async function DashboardPage({
         systemKey: activity.system_key,
         archived: activity.archived_at !== null,
       }))}
-      entries={entriesResult.data.map((entry) => ({
-        id: entry.id,
-        studyDate: entry.study_date,
-        durationMinutes: entry.duration_minutes,
-        activityTypeId: entry.activity_type_id,
-      }))}
-      statisticsEntries={statisticsEntriesResult.data.map((entry) => ({
-        id: entry.id,
-        studyDate: entry.study_date,
-        durationMinutes: entry.duration_minutes,
-        activityTypeId: entry.activity_type_id,
-      }))}
-      earliestEntryDate={earliestEntryResult.data?.study_date ?? null}
-      activeDateKeys={[
-        ...new Set(activeDateResult.data.map((entry) => entry.study_date)),
-      ]}
+      entries={entries}
       selectedDate={requestedDate}
       year={year}
       todayKey={localToday}
@@ -249,10 +191,7 @@ export default async function DashboardPage({
       studyTimeForecast={calculateStudyTimeForecast({
         currentLevel: currentCefrLevel,
         todayKey: localToday,
-        entries: forecastEntriesResult.data.map((entry) => ({
-          studyDate: entry.study_date,
-          durationMinutes: entry.duration_minutes,
-        })),
+        entries,
       })}
     />
   );
